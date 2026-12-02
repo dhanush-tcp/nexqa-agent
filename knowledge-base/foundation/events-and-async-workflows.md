@@ -70,7 +70,7 @@ The Trimble IoT Platform coordinates asynchronous work across services without u
 1. A field device publishes telemetry over MQTT to AWS IoT Core.
 2. Configured AWS IoT Rules write raw event records to regional `iotevents`, route to consumer SQS/MQTT/Firehose endpoints, and enqueue telemetry messages to `iot-telemetry-ingest`.
 3. **Events Stream Trigger** reacts to `iotevents` inserts, sets event TTL metadata, and aggregates minute-level counts and payload sizes into `iotmetrics`. *(Note: `Events Stream Trigger` is triggered by IoT Rule writes and AWS direct-messaging writes to `iotevents`, not by control-plane writes to `iotcore`.)*
-4. **Telemetry Processor** consumes `iot-telemetry-ingest` in partial batches, validates payloads against the platform telemetry schema, updates `validated` and `schemaValid` flags on raw `iotevents` records, and merges valid leaf readings into regional `iot_telemetry_state_{us|ap|eu}` using per-leaf Last-Write-Wins (LWW) and optimistic `version` locking.
+4. **Telemetry Processor** consumes `iot-telemetry-ingest` in partial batches, validates payloads against the platform telemetry schema, updates `validated` and `schemaValid` flags on raw `iotevents` records, and merges valid leaf readings into regional `iot_telemetry_state_{us, ap, eu}` using per-leaf Last-Write-Wins (LWW) and optimistic `version` locking.
 5. Invalid or unprocessable poison messages are routed to `iot-telemetry-dlq`.
 6. Applications retrieve the latest merged state via `GET /iot/v2.1/devices/{deviceId}/last_known_state`.
 
