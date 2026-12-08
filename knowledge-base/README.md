@@ -4,7 +4,7 @@ title: Trimble IoT Knowledge Base for NexQA
 category: index
 domain: iot
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-08
 tags:
   - nexqa
   - iot
@@ -25,7 +25,7 @@ The Knowledge Base is organized into three top-level areas:
 | Directory | Purpose |
 | --- | --- |
 | `standards/` | Authoring standards, document metadata conventions, and the standard Markdown template for incremental updates. |
-| `foundation/` | Core platform-wide knowledge covering architecture, services, APIs, data, security, asynchronous events, dependencies, disaster recovery, quotas, and terminology. |
+| `foundation/` | Core platform-wide knowledge covering architecture, services, APIs, data, security, asynchronous events, dependencies, disaster recovery, quotas, and terminology. Companion assets (for example architecture PNG/SVG) live under `foundation/assets/`. |
 | `features/` | Feature-level functional specifications added incrementally over time, one primary feature or logical capability per document. |
 
 ## Standards and Authoring Guide
@@ -37,8 +37,10 @@ The Knowledge Base is organized into three top-level areas:
 | Document | Scope |
 | --- | --- |
 | [IoT System Overview](./foundation/system-overview.md) | Platform purpose, multi-cloud AWS and Azure model, ownership boundaries, supported protocols, and high-level capabilities. |
+| [IoT 2.1 API and AWS MQTT Architecture Diagram](./foundation/architecture-diagram.md) | Full AWS API/MQTT architecture PNG (v7) plus text inventory of every labeled zone, service, store, queue, and DR path. |
 | [IoT Services and Components Catalog](./foundation/services-and-components.md) | Control-plane deployables and background processors, their triggers, responsibilities, and outputs. |
 | [IoT API Surface Overview](./foundation/api-surface-overview.md) | Functional map of IoT REST APIs, Bootstrap APIs, API flavors, pagination, error contracts, and contract caveats. |
+| [OpenAPI Control Plane and Bootstrap (2.1-consolidated)](./foundation/openapi-iot-control-plane-and-bootstrap-api-v2.1.yaml) | Machine-readable OpenAPI 3.0.1 YAML for control-plane and bootstrap routes, schemas, and provider annotations. |
 | [IoT Data Model and Persistence](./foundation/data-model-and-persistence.md) | Core entities, resource relationships, logical data stores, retention, and consistency risks. |
 | [IoT Authentication and Authorization](./foundation/authentication-and-authorization.md) | API bearer authentication, IAM versus legacy Profiles/Authz authorization, device X.509 and JWT MQTT access, and security QA considerations. |
 | [IoT Events and Asynchronous Workflows](./foundation/events-and-async-workflows.md) | End-to-end async flows across queues, streams, rules, and platform events; rollback, delivery, and failure semantics. |
