@@ -8,7 +8,7 @@ services:
   - Bootstrap Configuration API
   - Bootstrap Certificate API
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-08
 tags:
   - api
   - rest
@@ -16,9 +16,18 @@ tags:
   - bootstrap
   - legacy
   - pagination
+  - openapi
 ---
 
 # Trimble IoT API Surface Overview
+
+## Machine-Readable API Contract
+
+The consolidated OpenAPI 3.0.1 contract for the in-scope ASP.NET control plane and Python bootstrap applications is stored as YAML next to this overview:
+
+- [OpenAPI: Trimble IoT Control Plane and Bootstrap API (2.1-consolidated)](./openapi-iot-control-plane-and-bootstrap-api-v2.1.yaml)
+
+Use that file for exact paths, methods, request/response schemas, media types, `x-cloud-providers` annotations, and documented verification gaps. This Markdown overview remains the functional map for NexQA; the YAML is the source-oriented endpoint contract (`TrimbleCloud.IoT.Enrollment` excluded).
 
 ## API Families and Versioning
 
@@ -99,6 +108,7 @@ The Trimble IoT Platform exposes four logical HTTP API surfaces across three web
 
 ## Related Knowledge Base Documents
 
+- [OpenAPI: Trimble IoT Control Plane and Bootstrap API (2.1-consolidated)](./openapi-iot-control-plane-and-bootstrap-api-v2.1.yaml)
 - [IoT System Overview](./system-overview.md)
 - [IoT Services and Components Catalog](./services-and-components.md)
 - [IoT Authentication and Authorization](./authentication-and-authorization.md)

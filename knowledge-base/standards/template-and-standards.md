@@ -4,7 +4,7 @@ title: Trimble IoT Knowledge Base Template and Content Standards
 category: standards
 domain: iot
 status: active
-last_updated: 2026-11-29
+last_updated: 2026-12-08
 tags:
   - standards
   - template
@@ -22,7 +22,7 @@ This document defines the structure, metadata, writing rules, and standard templ
 
 All Knowledge Base documents must follow these rules:
 
-- **Markdown only:** Store all knowledge as plain Markdown files.
+- **Markdown primary:** Store knowledge as plain Markdown files. Companion binary assets (architecture diagrams as PNG/SVG, and optional editable diagram sources) may live under `foundation/assets/` when paired with a Markdown inventory that restates every important labeled component for RAG retrieval. Do not add orphan images with no Markdown companion.
 - **QA functional focus:** Explain what the system does, how components interact, what rules and validations apply, what state transitions occur, and what QA risks exist.
 - **No code or internal implementation details:** Never include source code, code snippets, programming examples, internal class names, method names, or internal code architecture details.
 - **No repository paths or external reference lists:** Do not include source file paths, line numbers, repository citations, or external reference sections. Link only to related documents inside this Knowledge Base.
