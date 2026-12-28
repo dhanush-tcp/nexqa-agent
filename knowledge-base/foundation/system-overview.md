@@ -11,7 +11,7 @@ services:
   - Events Listener
   - IoT Background Services
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-08
 tags:
   - architecture
   - overview
@@ -22,6 +22,12 @@ tags:
 ---
 
 # Trimble IoT Platform System Overview
+
+## Architecture Diagram
+
+The AWS API and MQTT deployment topology is documented with the full v7 diagram image and a text inventory of every labeled zone and component:
+
+- [IoT 2.1 API and AWS MQTT Architecture Diagram](./architecture-diagram.md)
 
 ## Platform Purpose and Role
 
@@ -109,6 +115,7 @@ Understanding what Trimble IoT owns versus what external Trimble platform servic
 
 ## Related Knowledge Base Documents
 
+- [IoT 2.1 API and AWS MQTT Architecture Diagram](./architecture-diagram.md)
 - [IoT Services and Components Catalog](./services-and-components.md)
 - [IoT API Surface Overview](./api-surface-overview.md)
 - [IoT Data Model and Persistence](./data-model-and-persistence.md)

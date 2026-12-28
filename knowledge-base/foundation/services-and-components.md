@@ -134,6 +134,7 @@ IoT Background Services expose **no public HTTP endpoints**. Each processor runs
 ## Related Knowledge Base Documents
 
 - [IoT System Overview](./system-overview.md)
+- [IoT 2.1 API and AWS MQTT Architecture Diagram](./architecture-diagram.md)
 - [IoT API Surface Overview](./api-surface-overview.md)
 - [IoT Data Model and Persistence](./data-model-and-persistence.md)
 - [IoT Events and Asynchronous Workflows](./events-and-async-workflows.md)
