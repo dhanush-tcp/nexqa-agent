@@ -4,33 +4,33 @@ title: Trimble IoT 2.1 API and AWS MQTT Architecture Diagram
 category: foundation
 domain: iot
 services:
-  - IoT Control Plane API
-  - Bootstrap Configuration API
-  - Bootstrap Certificate API
-  - Events Listener
-  - Rollback Handler
-  - Replay Event Scheduler
-  - Replay Event Processor
-  - Disaster Resource Manager
-  - System Topic Message Processor
-  - Events Stream Trigger
-  - Failure Message Handler
-  - Error Handler
-  - OTA Firmware Processor
-  - Custom Lambda Action Processor
-  - Certificate Due Manager
-  - Custom Authorizer
+ - IoT Control Plane API
+ - Bootstrap Configuration API
+ - Bootstrap Certificate API
+ - Events Listener
+ - Rollback Handler
+ - Replay Event Scheduler
+ - Replay Event Processor
+ - Disaster Resource Manager
+ - System Topic Message Processor
+ - Events Stream Trigger
+ - Failure Message Handler
+ - Error Handler
+ - OTA Firmware Processor
+ - Custom Lambda Action Processor
+ - Certificate Due Manager
+ - Custom Authorizer
 status: foundational
-last_updated: 2026-12-08
+last_updated: 2026-12-28
 tags:
-  - architecture
-  - diagram
-  - aws
-  - mqtt
-  - control-plane
-  - disaster-recovery
-  - bootstrap
-  - ota
+ - architecture
+ - diagram
+ - aws
+ - mqtt
+ - control-plane
+ - disaster-recovery
+ - bootstrap
+ - ota
 ---
 
 # Trimble IoT 2.1 API and AWS MQTT Architecture Diagram
@@ -47,8 +47,8 @@ This document is the knowledge-base companion to the platform architecture diagr
 
 ![IoT 2.1 API and AWS MQTT Architecture v7](./assets/iot-architecture-aws-mqtt-v7.png)
 
-**Source file name:** `IoT2.1-API&AWSMQTT-Architecture-v7.png`  
-**Canonical KB asset path:** `foundation/assets/iot-architecture-aws-mqtt-v7.png`  
+**Source file name:** `IoT2.1-API&AWSMQTT-Architecture-v7.png` 
+**Canonical KB asset path:** `foundation/assets/iot-architecture-aws-mqtt-v7.png` 
 **Update rule:** When the diagram is revised, overwrite the same asset filename and update this document’s inventory if zones, labels, or flows change. Bump `last_updated`.
 
 ## Diagram Legend and Layout Zones
@@ -74,7 +74,7 @@ This document is the knowledge-base companion to the platform architecture diagr
 | **Devices** | Device icons into public subnet / IoT | Connect for MQTT and related device flows. |
 | **Users** | User icon into API CLOUD | Call control-plane HTTP APIs. |
 | **Customer App** | Consumes messages from SQS; obtains temporary Access & Secret Key via API call | Application-side SQS consumption using temporary credentials from the API. |
-| **Queue access API call** | Diagram label: `/iotapi/getqueueaccess` | Temporary credential retrieval for SQS access. `[Requires Clarification: whether this historical path maps 1:1 to current `/iot/v2.1/access_keys/{groupId}` / related access-key APIs]` |
+| **Queue access API call** | Diagram label: `/iotapi/getqueueaccess` | Temporary credential retrieval for SQS access. |
 | **Internet** | Bottom-right Internet icon | External connectivity for S3/firmware and related egress paths. |
 
 ## Edge, DNS, and Disaster Recovery Callouts
@@ -204,11 +204,11 @@ The diagram documents a concrete **stage** VPC example. Treat these names as dia
 | Stream processor (TTL) / iot-events streams | Events Stream Trigger |
 | logs error handler / AWSIoTLogsV2 subscription | Error Handler |
 | iot error queue / rule action failures | Failure Message Handler (and related error paths) |
-| firmware file processor / Firmware SQS / OTA bucket / Data Ocean | OTA Firmware Processor — [Firmware OTA feature](../features/feature-firmware-ota-updates.md) |
+| firmware file processor / Firmware SQS / OTA bucket / Data Ocean | OTA Firmware Processor — [Firmware OTA feature](./features/feature-firmware-ota-updates.md) |
 | custom function manager / jobs | Custom Lambda Action Processor |
 | certificates due manager / certificate notification manager | Certificate Due Manager |
 | Customer App temp keys / queue access API | Access keys capability — [API Surface Overview](./api-surface-overview.md) |
-| IoT Core custom domain / devices MQTT | Device connectivity — [Device Connectivity MQTT Access](../features/feature-device-connectivity-mqtt-access.md) |
+| IoT Core custom domain / devices MQTT | Device connectivity — [Device Connectivity MQTT Access](./features/feature-device-connectivity-mqtt-access.md) |
 
 ## End-to-End Flows Visible on the Diagram
 
@@ -233,14 +233,6 @@ The diagram documents a concrete **stage** VPC example. Treat these names as dia
 - **System vs customer rules:** Connection/Subscription/Shadow rules and customer-created rules share IoT Core but fan out differently — do not treat them as one queue.
 - **Stage labels on diagram:** Subnet IDs, ECS/ALB names, and `iot-core-us.stage.iot.trimblecloud.com` are stage examples; environment-specific values need confirmation before production assertions.
 - **AWS-only drawing:** Do not infer Azure topology from this image; use Azure feature and foundation docs for Azure paths.
-
-## Items Requiring Clarification
-
-- `[Requires Clarification: exact mapping of diagram path /iotapi/getqueueaccess to current access-keys API paths]`
-- `[Requires Clarification: whether every production region uses the same VPC CIDR and dual-AZ subnet layout shown for iotng-stage-vpc]`
-- `[Requires Clarification: whether Bootstrap Auth on the diagram is the Python certificate service, an ALB mTLS listener config, Custom Authorizer, or a combination]`
-- `[Requires Clarification: full production list of SQS queue name patterns for events, shadow, connection/subscription, error, firmware, rollback, and replay]`
-- `[Requires Clarification: AWS Backup retention, vault, and restore runbook details for iot-backup across regions]`
 
 ## Related Knowledge Base Documents
 

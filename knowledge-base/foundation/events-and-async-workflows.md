@@ -4,41 +4,41 @@ title: Trimble IoT Events and Asynchronous Workflows
 category: foundation
 domain: iot
 services:
-  - IoT Control Plane API
-  - Rollback Handler
-  - Events Listener
-  - Telemetry Processor
-  - System Topic Message Processor
-  - Events Stream Trigger
-  - Failure Message Handler
-  - Error Handler
-  - OTA Firmware Processor
-  - Custom Lambda Action Processor
-  - Certificate Due Manager
-  - Replay Event Scheduler
-  - Replay Event Processor
-  - Disaster Resource Manager
-  - S3 Event Trigger
-  - Azure Storage Processor
-  - Azure Event Processor
-  - Azure Error Event Processor
-  - Azure LifeCycle Event Processor
-  - Azure Outbound Processor
-  - Azure Outbound DL Processor
-  - Feedback Consumer
-  - License Events Processor
-  - Shipment Event Processor
+ - IoT Control Plane API
+ - Rollback Handler
+ - Events Listener
+ - Telemetry Processor
+ - System Topic Message Processor
+ - Events Stream Trigger
+ - Failure Message Handler
+ - Error Handler
+ - OTA Firmware Processor
+ - Custom Lambda Action Processor
+ - Certificate Due Manager
+ - Replay Event Scheduler
+ - Replay Event Processor
+ - Disaster Resource Manager
+ - S3 Event Trigger
+ - Azure Storage Processor
+ - Azure Event Processor
+ - Azure Error Event Processor
+ - Azure LifeCycle Event Processor
+ - Azure Outbound Processor
+ - Azure Outbound DL Processor
+ - Feedback Consumer
+ - License Events Processor
+ - Shipment Event Processor
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-28
 tags:
-  - events
-  - async
-  - workflows
-  - sqs
-  - dynamodb-streams
-  - event-hubs
-  - rollback
-  - dlq
+ - events
+ - async
+ - workflows
+ - sqs
+ - dynamodb-streams
+ - event-hubs
+ - rollback
+ - dlq
 ---
 
 # Trimble IoT Events and Asynchronous Workflows
@@ -119,7 +119,7 @@ The Trimble IoT Platform coordinates asynchronous work across services without u
 - **No uniform idempotency standard:** Most queues and streams guarantee at-least-once delivery, meaning duplicate delivery can occur during retries or failovers. Idempotency varies by processor (for example, `Telemetry Processor` uses LWW + optimistic version locking, while other processors may repeat side effects).
 - **Silent per-record exception swallowing:** **Replay Event Scheduler** swallows per-record exceptions during stream batch processing, which can leave a newly created replay job permanently unscheduled without surfacing a stream failure alarm.
 - **Non-atomic stream-to-relation timing:** When `iotcore` triggers **Disaster Resource Manager** or **OTA Firmware Processor**, the corresponding `iot_relations` edge may not yet be committed or visible, making relation lookup retries critical.
-- **External redrive and batch configuration:** Actual SQS visibility timeouts, max receive counts, DLQ redrive targets, and DynamoDB Stream bisect/retry policies live in external infrastructure configuration (`[Requires Clarification: exact production queue retry, timeout, and DLQ redrive settings]`).
+- **External redrive and batch configuration:** Actual SQS visibility timeouts, max receive counts, DLQ redrive targets, and DynamoDB Stream bisect/retry policies live in external infrastructure configuration.
 
 ## QA Considerations for Asynchronous Workflows
 
@@ -128,13 +128,6 @@ The Trimble IoT Platform coordinates asynchronous work across services without u
 - **Poison message and DLQ routing:** Send malformed payloads (such as invalid telemetry JSON, duplicate JSON keys, missing firmware files, or broken external dependencies) and verify messages land in the expected DLQ without blocking healthy messages in the same batch.
 - **Out-of-order delivery:** Specifically test older-timestamp telemetry arriving after newer telemetry to verify per-leaf LWW preserves newer values while still updating untouched leaves.
 - **Partial-failure rollback testing:** Simulate downstream cloud failures mid-provisioning to confirm `Rollback Handler` cleans up earlier steps and leaves no orphaned records in `iotcore` or `iot_relations`.
-
-## Items Requiring Clarification
-
-- `[Requires Clarification]` Production SQS visibility timeouts, max retry counts, DLQ retention windows, and alarm thresholds across all queues.
-- `[Requires Clarification]` Replay Event Scheduler operational recovery procedure when a stream record fails silently.
-- `[Requires Clarification]` Exact idempotency and deduplication guarantees for `Events Listener`, `License Events Processor`, and `Rollback Handler`.
-- `[Requires Clarification]` Maximum acceptable end-to-end latency SLOs for telemetry LKS visibility, OTA firmware preparation, Azure outbound delivery, and DR replication lag.
 
 ## Related Knowledge Base Documents
 

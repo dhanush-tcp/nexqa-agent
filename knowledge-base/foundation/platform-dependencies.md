@@ -4,29 +4,29 @@ title: Trimble IoT Platform Dependencies and Integration Boundaries
 category: foundation
 domain: iot
 services:
-  - IoT Control Plane API
-  - Bootstrap Configuration API
-  - Bootstrap Certificate API
-  - Custom Authorizer
-  - Events Listener
-  - OTA Firmware Processor
-  - S3 Event Trigger
-  - Azure Storage Processor
-  - License Events Processor
-  - Shipment Event Processor
-  - Bootstrap Migration
+ - IoT Control Plane API
+ - Bootstrap Configuration API
+ - Bootstrap Certificate API
+ - Custom Authorizer
+ - Events Listener
+ - OTA Firmware Processor
+ - S3 Event Trigger
+ - Azure Storage Processor
+ - License Events Processor
+ - Shipment Event Processor
+ - Bootstrap Migration
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-28
 tags:
-  - dependencies
-  - tid
-  - iam
-  - profiles
-  - dataocean
-  - file-service
-  - event-service
-  - aws
-  - azure
+ - dependencies
+ - tid
+ - iam
+ - profiles
+ - dataocean
+ - file-service
+ - event-service
+ - aws
+ - azure
 ---
 
 # Trimble IoT Platform Dependencies and Integration Boundaries
@@ -64,15 +64,9 @@ Two platform-wide Trimble mandates directly govern IoT QA checks:
 - **Precondition enforcement (IAM/Profiles registration):** Verify that attempting to activate a device in IoT before it is registered in IAM (or legacy Profiles) fails cleanly without leaving orphaned records in `iotcore` or `iot_relations`.
 - **IAM 5-certificate ceiling:** Test certificate issuance and bootstrap rotation when a device already holds 5 active certificates in IAM to verify graceful error handling and ensure failure counters behave as expected.
 - **Profiles-to-IAM migration coexistence:** When testing authorization, device creation, or deletion, verify both IAM-origin and Profiles-origin groups, plus fallback-flagged groups in `iot_iam_devices`.
-- **DataOcean-to-File-Service transition:** Validate whether firmware URLs and S3/Blob archival uploads work with current DataOcean endpoints and confirm expected behavior once File Service migration begins (`[Requires Clarification: current File Service migration status and cutover timeline]`).
+- **DataOcean-to-File-Service transition:** Validate whether firmware URLs and S3/Blob archival uploads work with current DataOcean endpoints and confirm expected behavior once File Service migration begins.
 - **Event Service reconnection and replay:** Verify that `Events Listener`, `License Events Processor`, and `Shipment Event Processor` recover cleanly after Trimble Event Service disconnects without dropping or corrupting device state within the 30-day retention window.
 - **Temporary credential expiry:** Test AWS group SQS consumption past the 1-hour STS temporary credential window to confirm applications refresh credentials cleanly via the Access Keys API.
-
-## Items Requiring Clarification
-
-- `[Requires Clarification]` Current production migration progress and exact cutoff plan from DataOcean to File Service across `OTA Firmware Processor`, `S3 Event Trigger`, and `Azure Storage Processor`.
-- `[Requires Clarification]` Timeline and deprecation criteria for legacy Profiles/Authz support and the `iot_iam_devices` fallback mechanism.
-- `[Requires Clarification]` Exact downstream retry, timeout, and circuit-breaker thresholds used by the IoT Control Plane API when calling IAM, Profiles/Authz, and DataOcean.
 
 ## Related Knowledge Base Documents
 

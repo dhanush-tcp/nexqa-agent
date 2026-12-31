@@ -1,0 +1,3 @@
+# Repository-relative source glob. New features and services are included automatically.
+# Only Markdown and OpenAPI YAML are indexed. Excluded: README, plans, standards/, assets/.
+knowledge-base/**/*

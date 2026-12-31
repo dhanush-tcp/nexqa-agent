@@ -4,19 +4,19 @@ title: Trimble IoT Disaster Recovery, Quotas, and Operational Limits
 category: foundation
 domain: iot
 services:
-  - IoT Control Plane API
-  - Disaster Resource Manager
-  - Bootstrap Certificate API
+ - IoT Control Plane API
+ - Disaster Resource Manager
+ - Bootstrap Certificate API
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-28
 tags:
-  - disaster-recovery
-  - dr
-  - quotas
-  - limits
-  - throttling
-  - aws
-  - azure
+ - disaster-recovery
+ - dr
+ - quotas
+ - limits
+ - throttling
+ - aws
+ - azure
 ---
 
 # Trimble IoT Disaster Recovery, Quotas, and Operational Limits
@@ -54,7 +54,7 @@ The Trimble IoT Platform supports continuous cross-region metadata replication a
 | --- | --- | --- | --- |
 | AWS IoT Rules per Device Group | **5** | Fixed | Enforced per group. |
 | Consumer Groups per Device Group | **2** | Adjustable | Default group limit. |
-| Shared Subscriptions per Device Group | **100** | `[Requires Clarification: whether fixed or adjustable]` | Applies to AWS MQTT shared subscriptions. |
+| Shared Subscriptions per Device Group | **100** | | Applies to AWS MQTT shared subscriptions. |
 | Active Replay Jobs (`InProgress` or `Paused`) per Group | **5** | Adjustable | Limits concurrent active replay workloads per group. |
 | Registered Firmwares per Device Group | **50** | Adjustable | Cannot delete firmwares in `PENDING`/`IN_PROGRESS` or linked to OTA jobs. |
 | Concurrent Deleting AWS OTA Jobs | **10** | AWS hard limit | Exceeding this during large concurrent `DELETE /iot/v2.1/jobs/ota/{id}` calls triggers `LimitExceededException`. |
@@ -97,13 +97,6 @@ The Trimble IoT Platform supports continuous cross-region metadata replication a
 - **Quota boundary and count-bug testing:** Because relationship count checks use unmaterialized query counts, test creating resources at `limit - 1`, `limit`, and `limit + 1` (for example, 5th and 6th AWS Rules, 5th and 6th active Replay jobs, 50th and 51st Firmwares), including with large group sizes that span multiple query pages.
 - **Direct Method timeout boundaries:** Test below-minimum (`< 5s`), default (omitted), and above-maximum (`> 15s` on AWS, `> 25s` on Azure) timeout inputs.
 - **Azure burst and Twin throttling:** Load-test Azure outbound C2D delivery above 1.67 msg/sec/unit and rapid Device Twin updates to verify clean `429` / `TooManyRequests` handling and recovery.
-
-## Items Requiring Clarification
-
-- `[Requires Clarification]` Exact region-pairing topology for Disaster Recovery (which AWS/Azure regions pair as primary and secondary).
-- `[Requires Clarification]` Maximum payload size limits for MQTT publishes, AWS Shadows, Azure Device Twins, Azure outbound messages, and Direct Methods.
-- `[Requires Clarification]` Maximum number of groups allowed per device when Multi-Group mode is enabled.
-- `[Requires Clarification]` Exact request rate limits (HTTP `429` thresholds) enforced per client/account at the API Gateway and Bootstrap API layers.
 
 ## Related Knowledge Base Documents
 

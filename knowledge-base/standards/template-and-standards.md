@@ -4,7 +4,7 @@ title: Trimble IoT Knowledge Base Template and Content Standards
 category: standards
 domain: iot
 status: active
-last_updated: 2026-12-08
+last_updated: 2026-12-28
 tags:
   - standards
   - template
@@ -27,7 +27,6 @@ All Knowledge Base documents must follow these rules:
 - **No code or internal implementation details:** Never include source code, code snippets, programming examples, internal class names, method names, or internal code architecture details.
 - **No repository paths or external reference lists:** Do not include source file paths, line numbers, repository citations, or external reference sections. Link only to related documents inside this Knowledge Base.
 - **Verified facts only:** Document only behavior verified through documentation or application inspection. Never invent or speculate about undocumented behavior.
-- **Explicit gap markers:** When behavior, thresholds, or production infrastructure settings are unavailable or ambiguous, explicitly mark them inline with `[Requires Clarification: <short summary of what needs clarification>]` so every chunk states exactly what is unknown.
 - **Single source of truth:** Keep one primary topic or feature per document and link to related documents instead of duplicating content.
 
 ## RAG Retrieval and Chunking Guidelines
@@ -49,10 +48,10 @@ Every Knowledge Base Markdown document begins with a YAML frontmatter block cont
 | --- | --- | --- |
 | `id` | Yes | Unique kebab-case identifier for the document (for example, `foundation-system-overview` or `feature-device-lifecycle`). |
 | `title` | Yes | Clear, descriptive document title containing the IoT domain and topic name. |
-| `category` | Yes | One of `index`, `standards`, `foundation`, or `feature`. |
+| `category` | Yes | One of `index`, `standards`, `foundation`, `feature`, or `service`. |
 | `domain` | Yes | Primary domain area (for example, `iot`, `messaging`, `ota`, `telemetry`, `security`). |
 | `services` | Recommended | List of IoT control-plane or background services covered by the document. |
-| `status` | Yes | `foundational`, `active`, `draft`, or `needs-clarification`. |
+| `status` | Yes | `foundational`, `active`, or `draft`. |
 | `last_updated` | Yes | ISO date (`YYYY-MM-DD`) of the most recent verified update. |
 | `tags` | Yes | Concise lowercase keywords aiding search and filtering. |
 
@@ -67,6 +66,7 @@ When adding a new feature document under `features/`, use the following section 
 
 ### 2. Impacted Services and Components
 - Table listing each participating control-plane service, background processor, and external platform dependency with its role in this feature.
+- For any background processor that has a published document under `services/`, link to it instead of restating its trigger, retry, or dead-letter behavior here. Keep only the one-line role this feature needs; the integration contract lives in the service document (single source of truth).
 
 ### 3. API Contracts and Inputs
 - Table of relevant endpoints (HTTP method, path, purpose, authentication/authorization requirement, key inputs, success status/outcome, and key error statuses).
@@ -96,13 +96,61 @@ When adding a new feature document under `features/`, use the following section 
 - **Integration scenarios:** Cross-service async handoffs, IAM/Profiles/TID/DataOcean dependencies, and multi-group or multi-region behavior.
 - **Regression hotspots:** Areas with known drift, eventual consistency, non-atomic writes, or legacy interaction.
 
-### 9. Items Requiring Clarification
-- Bulleted list of `[Requires Clarification]` items discovered during analysis that need confirmation from product, engineering, or infrastructure owners.
+### 9. Related Knowledge Base Documents
+- Relative links to related foundational and feature documents inside this Knowledge Base.
+
+## Standard Background Service Document Template
+
+Background processors (AWS Lambdas, Azure Functions, and long-running workers with no public HTTP surface) need a different depth than a feature document: the integration contract (trigger, retry, dead-letter, idempotency, ordering, and observable state) rather than an API/business narrative. Use a dedicated document under `services/` whenever a background processor is shared by more than one feature, or when its trigger/failure/retry behavior is non-trivial enough that a one-line row in a feature document's "Impacted Services" table would lose important QA-relevant detail.
+
+A `services/` document does not repeat the business narrative already told in its owning feature document(s); it links back to them instead. Pair AWS Lambda DL/dead-letter processors (for example, an `*OutboundDLProcessor` or `*LicenseEventsDLProcessor`) with their primary processor in the same document rather than creating a separate one, unless the dead-letter processor has materially different business logic worth its own document.
+
+When adding a new service document under `services/`, use the following section order and adapt only where a section genuinely does not apply:
+
+### 1. Service Overview and Ownership
+- Runtime model (AWS Lambda, Azure Function, long-running container/worker), deployment name if relevant to QA (for example, queue or function name), and which repository it lives in.
+- Which feature(s) this service belongs to, with links. A service with more than one owning feature must list all of them.
+- One-paragraph plain-language purpose.
+
+### 2. Trigger Contract
+- Exact trigger source: queue name, stream/table, Event Hub, blob path, IoT Rule, or platform event subscription.
+- Delivery model: single-record vs. batch, partial-batch-failure reporting, FIFO/ordering guarantees, polling vs. push.
+- Expected payload shape in functional terms (what fields matter, not code/schema syntax).
+
+### 3. Upstream Dependencies
+- What produces the trigger: which API call, which other service, or which platform event, and under what condition it fires (or does not fire).
+- Preconditions that must hold for the trigger to arrive at all.
+
+### 4. Processing Steps
+- Numbered functional steps the service performs on a successful run, in QA-readable language (no code or class names).
+- Any branching logic tied to cloud provider, region, or feature flag.
+
+### 5. Downstream Outputs and Side Effects
+- Stores, tables, or collections written, and which fields/records only this service owns.
+- Messages, events, or notifications emitted, and which services or external consumers receive them.
+
+### 6. Failure, Retry, and Dead-Letter Behavior
+- What happens on a transient failure: retry count/backoff where known from the inspected repos or infrastructure definitions.
+- Dead-letter destination (queue, hub, table) and what a QA engineer should expect to find there.
+- Any self-healing, suppression, or reconciliation logic (for example, suppressing false-positive dead-letter entries).
+- Poison-message / partial-batch behavior if applicable.
+
+### 7. Idempotency and Ordering
+- Whether reprocessing the same trigger record is safe, and what breaks if it is not.
+- Whether message order matters for correctness, and what enforces or risks that order.
+
+### 8. State Owned and Observable
+- Which logical entity/store fields are authoritative here (only this service writes them).
+- How a QA engineer can verify success or failure without source access: which store/table to check, which status field/value to expect, which queue depth or dead-letter entry indicates failure.
+
+### 9. Multi-Region, Multi-Group, and DR Behavior
+- Region or DR-mode-specific behavior, if applicable; otherwise state "not applicable" explicitly rather than omitting the section.
 
 ### 10. Related Knowledge Base Documents
-- Relative links to related foundational and feature documents inside this Knowledge Base.
+- Links to the owning feature document(s), related service documents (for example, a primary processor linking to its paired DL processor), and relevant foundational documents.
 
 ## Related Knowledge Base Documents
 
 - [Trimble IoT Knowledge Base Index](../README.md)
 - [Feature Knowledge Index](../features/README.md)
+- [Background Service Knowledge Index](../services/README.md)
