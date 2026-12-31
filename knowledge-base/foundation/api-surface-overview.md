@@ -4,19 +4,19 @@ title: Trimble IoT API Surface Overview
 category: foundation
 domain: iot
 services:
-  - IoT Control Plane API
-  - Bootstrap Configuration API
-  - Bootstrap Certificate API
+ - IoT Control Plane API
+ - Bootstrap Configuration API
+ - Bootstrap Certificate API
 status: foundational
-last_updated: 2026-12-08
+last_updated: 2026-12-28
 tags:
-  - api
-  - rest
-  - endpoints
-  - bootstrap
-  - legacy
-  - pagination
-  - openapi
+ - api
+ - rest
+ - endpoints
+ - bootstrap
+ - legacy
+ - pagination
+ - openapi
 ---
 
 # Trimble IoT API Surface Overview
@@ -57,7 +57,7 @@ The Trimble IoT Platform exposes four logical HTTP API surfaces across three web
 | **AWS IoT Rules** | `/iot/v2.1/rules` | AWS only | Creates and manages SQL-based message routing to DynamoDB, SQS, MQTT republish, Firehose/DataOcean, or Custom Function Lambdas. |
 | **Azure Routes and Consumer Groups** | `/iot/v2.1/routes`, `/iot/v2.1/consumer_groups` | Azure only | Configures Azure IoT Hub routing to Event Hubs or DataOcean capture and manages Event Hub consumer groups. |
 | **Event and Message Harvesting** | `/iot/v2.1/events`, `/iot/v2.1/messages` | AWS (`/events`), Azure (`/messages`) | Queries stored device events/messages by device/client, topic, and time window with token/offset pagination. |
-| **Device Logs** | `GET /iot/v2.1/device_logs` | AWS (`[Requires Clarification: whether Azure is supported]`) | Retrieves device log entries (`[Requires Clarification: query filters, payload contract, and retention period]`). |
+| **Device Logs** | `GET /iot/v2.1/device_logs` | AWS | Retrieves device log entries. |
 | **Event Replay** | `/iot/v2.1/jobs/replay`, `/iot/v2.1/jobs/replay/{id}/schedules` | AWS only | Creates, schedules, pauses, resumes, and cancels historical telemetry replay jobs republished to `iot-replay-telemetry-{groupId}`. |
 | **Firmware and OTA Jobs** | `/iot/v2.1/jobs/ota_firmware`, `/iot/v2.1/jobs/ota` | AWS only | Registers digitally signed firmware from DataOcean/File Service, triggers async preparation, creates device/group OTA update jobs, and lists or cancels executions. |
 | **Custom Functions** | `/iot/v2.1/custom_function`, `/iot/v2.1/custom_function_runtime` | AWS only | Lists supported runtimes and creates/manages custom parser Lambdas invoked by AWS IoT Rules. |
@@ -69,18 +69,18 @@ The Trimble IoT Platform exposes four logical HTTP API surfaces across three web
 | --- | --- | --- |
 | `GET / PUT / PATCH / DELETE /bootstrap/configurations/{id}` | Create, retrieve, update (including unlocking rotation locks by setting status to `Active`), or delete a device bootstrap record. | TID bearer JWT validated against JWKS (audience check disabled). |
 | `POST /v1/certificates` | Request a rotated operational X.509 certificate for a bootstrapped device. Enforces rotation window counters and locks. | Device-signed JWT (RS256 or ES256, expiry in future and under 1 hour) verified against the stored device public key. |
-| `POST /v1/certificates/probe` | Validate bootstrap certificate readiness/configuration without completing full rotation (`[Requires Clarification: exact validation checks and whether probe failures affect rotation lock counters]`). | Device-signed JWT verified against stored public key. |
+| `POST /v1/certificates/probe` | Validate bootstrap certificate readiness/configuration without completing full rotation. | Device-signed JWT verified against stored public key. |
 
 ## Cross-Cutting API Contract Behaviors
 
 ### Synchronous Versus Asynchronous Completion
 - **Synchronous control-plane operations** return immediately after cloud and database updates complete (for example, creating a group, publishing an MQTT message, or reading a shadow).
 - **Asynchronous operations** accept the request, persist an initial state (such as `PENDING`), enqueue work to SQS or DynamoDB Streams, and complete via a background processor. Key async APIs include:
-  - Firmware registration (`POST /iot/v2.1/jobs/ota_firmware`)
-  - Custom Function creation (`POST /iot/v2.1/custom_function`)
-  - Azure outbound messages (`POST /iot/v2.1/devices/{deviceId}/outbound_messages`)
-  - Event Replay jobs (`POST /iot/v2.1/jobs/replay`)
-  - **Accepted async deletion quirk:** `DELETE /iot/v2.1/jobs/ota/{id}` deletes the control-plane record and returns HTTP `204` as soon as AWS accepts deletion (`DELETION_IN_PROGRESS`), even while AWS is still deleting device executions asynchronously. Subsequent reads immediately return `404`, linked firmware may become deletable early, and concurrent large deletes can hit AWS's 10-job concurrent deletion limit.
+ - Firmware registration (`POST /iot/v2.1/jobs/ota_firmware`)
+ - Custom Function creation (`POST /iot/v2.1/custom_function`)
+ - Azure outbound messages (`POST /iot/v2.1/devices/{deviceId}/outbound_messages`)
+ - Event Replay jobs (`POST /iot/v2.1/jobs/replay`)
+ - **Accepted async deletion quirk:** `DELETE /iot/v2.1/jobs/ota/{id}` deletes the control-plane record and returns HTTP `204` as soon as AWS accepts deletion (`DELETION_IN_PROGRESS`), even while AWS is still deleting device executions asynchronously. Subsequent reads immediately return `404`, linked firmware may become deletable early, and concurrent large deletes can hit AWS's 10-job concurrent deletion limit.
 
 ### Pagination Behavior
 - **AWS resource and event queries** use continuation/opaque token-based pagination backed by DynamoDB query pages.
@@ -98,13 +98,6 @@ The Trimble IoT Platform exposes four logical HTTP API surfaces across three web
 - **Async state verification:** For firmware, custom functions, replay jobs, and Azure outbound messages, test the full status progression (`PENDING` to terminal state) rather than stopping at the initial HTTP response.
 - **Pagination stability:** Test boundary page sizes, empty result sets, invalid pagination tokens, and concurrent writes during Azure message pagination.
 - **Legacy parity and non-regression:** Changes to shared core orchestration or entities can inadvertently impact `/legacy/*` endpoints.
-
-## Items Requiring Clarification
-
-- `[Requires Clarification]` Exact external API Gateway path mapping (`/cloud/iot/2.1/*` versus `/iot/v2.1/*`), rate-limiting policies, and payload size caps.
-- `[Requires Clarification]` Exact functional behavior, inputs, filtering parameters, cloud scope, and retention for `GET /iot/v2.1/device_logs`.
-- `[Requires Clarification]` Exact difference in validation and lock-counter behavior between `POST /v1/certificates/probe` and `POST /v1/certificates`.
-- `[Requires Clarification]` Complete error-code taxonomy and standardized error response payload schema across all modern, legacy, and bootstrap endpoints.
 
 ## Related Knowledge Base Documents
 

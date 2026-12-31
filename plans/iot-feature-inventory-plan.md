@@ -4,7 +4,7 @@ title: NexQA IoT Feature Discovery and Prioritization Plan
 category: plan
 domain: iot
 status: draft
-last_updated: 2026-12-05
+last_updated: 2026-12-28
 tags:
   - nexqa
   - iot
@@ -193,15 +193,27 @@ Feature documents for these areas should reference the foundation rather than re
 
 1. **F23 Device Block:** which service consumes IAM block events and writes the shadow.
 2. **F27 Device Logs:** what writes logs to S3, retention, and Azure support.
-3. **F31 Enrollment:** is it deployed anywhere, or retired?
+3. ~~**F31 Enrollment:** is it deployed anywhere, or retired?~~ **Resolved (2026-12-28):** `src/TrimbleCloud.IoT.Enrollment` in the `iot` repo has no commits since 2020-10-05, and neither `Jenkinsfile` nor `.github/` reference it. Treat F31 as dormant/likely retired rather than an open "ID" item; do not prioritize a feature document for it without confirming with the owning team.
 4. **F32 AEMP/Harvester:** which repository owns it, and is it in NexQA's scope?
-5. **F30 Migration:** are the Live Sync and migration services still active?
+5. ~~**F30 Migration:** are the Live Sync and migration services still active?~~ **Resolved (2026-12-28):** Active. `TrimbleCloud.IoT.BootstrapMigration` (last commit 2026-06-09) and `TrimbleCloud.IoT.IoTRelationMigration` (last commit 2026-08-27) in `iot-bg-services` both have dedicated `*.LiveSync` build/publish/Whitesource stages in `Jenkinsfile`, confirming they are still actively built and deployed, not legacy.
 6. **F05 probe:** does a failed probe count toward rotation locks?
 7. **F29 Metrics:** who consumes `iotmetrics` (billing or observability)?
 8. **F17:** behaviour for an unknown device region (currently silently succeeds), and Azure polling limits.
 9. **F18:** which data, if any, replicates for Azure.
 
-## 7. Information Gaps and Unresolved Feature Boundaries
+## 7. Code Changes Since Last Review (develop, as of 2026-12-28)
+
+A re-inspection of both repos' `develop` branches was run against this plan's `2026-12-05` baseline.
+
+- **`iot-bg-services`:** no commits since 2026-09-24 (predates the baseline) — **no drift** in any feature owned by this repo.
+- **`iot`:** 25 commits since 2026-12-05. Three touch feature behavior already documented above; the rest are test-only, CODEOWNERS, or secret-rotation changes with no feature impact.
+  - **F07 Cloud-to-Device Messaging** (`IOT-12660`): the Azure Outbound path now awaits the Cosmos insert before publishing to SQS, with compensation if the SQS publish fails afterward, plus new Cosmos/SQS transient-error detection; this replaces the earlier app-level SQS Polly retry. Update the F07 feature document's resilience/ordering notes when it is written.
+  - **F05 Bootstrap Provisioning and Certificate Rotation** (`IOT-12896`): the bootstrap JWT validator (`src/bootstrap/app/common/jwt_validator.py`) now also accepts the **ES384** signing algorithm for device-signed rotation tokens, in addition to whatever algorithm(s) it already supported.
+  - **Shared region-key mapping** (used by F01, F02, F04, F12, and other region-dispatched services) (`IOT-12761`): a region/zone-key mapping bug was fixed in `ConfigurationExtensions` and `DeviceStateDynamoClientFactory` (affects DynamoDB client selection, including shadows), after a fix → revert → re-fix cycle. Worth a quick regression check in F12 (and any other feature doc that discusses region/zone dispatch) once written.
+  - Non-functional, no plan impact: `IOT-12582` (Rollback Handler SSM parameter changes), `IOT-12774` (prod Identity Token secret rotation), `IOT-12776`/`IOT-12720` (automation-test-only changes).
+- **Stale doc note found in-repo:** `iot/docs/DOCS_VS_CODE_GAP_ANALYSIS.md` (untracked, generated 2026-11-10) flags `internal/iot/v2.1/device_skus` as "referenced but not implemented anywhere." That gap is already closed — `DeviceSkuController` implements `GET internal/iot/v2.1/device_skus/{sku}/icon` behind `DeviceSkuAuthorizationFilter` (landed 2026-09-21, `IOT-12516`), and it's already captured as F28 in this plan. No plan change needed beyond this note; flag to whoever owns that gap doc that item #5 in it is now resolved.
+
+## 8. Information Gaps and Unresolved Feature Boundaries
 
 - **Boundaries chosen in this plan that may need review:**
   - F07 (topic publish and outbound) versus F11 (direct methods): kept separate.
@@ -215,7 +227,7 @@ Feature documents for these areas should reference the foundation rather than re
   - The custom-function runtime endpoint has no resource-level authorization.
 - **Cannot be checked from the inspected repos:** production gateway, queue and stream settings, and TTLs.
 
-## 8. References Used
+## 9. References Used
 
 - **Knowledge base (this repo):** `knowledge-base/foundation/*.md` (all 8 documents), `knowledge-base/features/README.md`, `knowledge-base/standards/template-and-standards.md`.
 - **API repo (`iot`):**
@@ -225,6 +237,27 @@ Feature documents for these areas should reference the foundation rather than re
 - **Platform-KB MCP:**
   - `iot-1.0.1` library, all six pages: concepts, how-to guides, reference and release notes. The release notes covered here run from Dec 2025 to Oct 2026, including multi-group, LKS, File Service migration, license via TLS, PCS proxy, outbound DL processor, Live Sync, ArrowHead and account-level authorization.
   - `platform-boundaries-stage` (IoT, IAM and TID boundaries).
+- **Re-review pass (2026-12-28):** `git log develop --since=2026-12-05` for both repos (commit- and file-level); `iot/docs/DOCS_VS_CODE_GAP_ANALYSIS.md` (untracked); `iot/docs/design/IOT_CONTROL_PLANE_FEATURE_ANALYSIS.md` and `iot-bg-services/docs/design/IOT_BG_SERVICES_FEATURE_ANALYSIS.md` as an independent cross-check of feature coverage; last-commit dates for `TrimbleCloud.IoT.Enrollment`, `TrimbleCloud.IoT.BootstrapMigration`, and `TrimbleCloud.IoT.IoTRelationMigration`; `Jenkinsfile` in both repos for CI/deployment-activity evidence. See [Code Changes Since Last Review](#7-code-changes-since-last-review-develop-as-of-2026-12-28) above. No new major feature was found; both repos have full 1:1 coverage against the existing F01-F32 inventory.
+
+## 10. Background Service Deep-Dive Plan (KB Redesign, 2026-12-28)
+
+Section 3 and the foundation's [Services and Components Catalog](../knowledge-base/foundation/services-and-components.md) only name each background service and give it one line of responsibility. That is enough to know a service is *in scope* for a feature, but not enough to test it directly: it is missing the trigger contract, retry/dead-letter behavior, idempotency/ordering guarantees, and what to observe for pass/fail.
+
+**KB redesign:** a new `service` document category and template were added so this depth lives in one place per processor instead of being duplicated (or omitted) across every feature document that touches it. See [Document Template and Content Standards — Standard Background Service Document Template](../knowledge-base/standards/template-and-standards.md#standard-background-service-document-template) and the new [Background Service Knowledge Index](../knowledge-base/services/README.md), which carries the full prioritized backlog of all background processors in both repos.
+
+**First batch approved for writing** (backs the P0 synchronous-authorization, OTA, and cloud-to-device flows):
+
+| Service | Repo | Primary Feature(s) |
+| --- | --- | --- |
+| Custom Authorizer | `iot-bg-services` | F03, F04 |
+| Disaster Resource Manager | `iot-bg-services` | F18 (supports F01, F02) |
+| OTA Firmware Processor | `iot-bg-services` | F06 |
+| Azure Outbound Processor + Azure Outbound DL Processor | `iot-bg-services` | F07 |
+| Feedback Consumer | `iot-bg-services` | F07 |
+| Failure Message Handler | `iot-bg-services` | F08 |
+| Bootstrap Migration (LiveSync) | `iot-bg-services` | F05 (sync path), F30 |
+
+Remaining services (P1–P3) are listed with the same priority ordering in the [Background Service Knowledge Index](../knowledge-base/services/README.md). As each is written, the owning feature document's "Impacted Services and Components" table should link to it instead of restating trigger/retry detail inline.
 
 ## Completeness Statement
 
@@ -237,3 +270,4 @@ Feature documents for these areas should reference the foundation rather than re
 2. Decide whether F31 (Enrollment) and F32 (AEMP/Harvester) stay in scope.
 3. Update the backlog in [Feature Knowledge Index](../knowledge-base/features/README.md) from the approved inventory.
 4. Write feature documents one at a time, P0 first, following the KB template and standards.
+5. Write the "Up Next" batch of background service deep-dive documents from section 10, then continue through the [Background Service Knowledge Index](../knowledge-base/services/README.md) backlog in priority order.

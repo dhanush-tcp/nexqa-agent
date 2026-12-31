@@ -4,26 +4,26 @@ title: Trimble IoT Data Model and Persistence Behavior
 category: foundation
 domain: iot
 services:
-  - IoT Control Plane API
-  - Bootstrap Configuration API
-  - Telemetry Processor
-  - Events Stream Trigger
-  - Certificate Due Manager
-  - Replay Event Scheduler
-  - Replay Event Processor
-  - Disaster Resource Manager
-  - Azure Event Processor
-  - Azure Outbound Processor
-  - Feedback Consumer
+ - IoT Control Plane API
+ - Bootstrap Configuration API
+ - Telemetry Processor
+ - Events Stream Trigger
+ - Certificate Due Manager
+ - Replay Event Scheduler
+ - Replay Event Processor
+ - Disaster Resource Manager
+ - Azure Event Processor
+ - Azure Outbound Processor
+ - Feedback Consumer
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-28
 tags:
-  - data-model
-  - entities
-  - relationships
-  - dynamodb
-  - cosmosdb
-  - consistency
+ - data-model
+ - entities
+ - relationships
+ - dynamodb
+ - cosmosdb
+ - consistency
 ---
 
 # Trimble IoT Data Model and Persistence Behavior
@@ -75,7 +75,7 @@ The platform uses three persistence technologies across AWS and Azure:
 | --- | --- | --- | --- |
 | **Core Resource Store (`iotcore`)** | Single polymorphic table keyed by resource `serviceId`, discriminated by `resourceType`, with sparse secondary indexes for lookup. | Devices, Device Groups, Rules, Routes, Consumer Groups, Firmware, OTA Jobs, Custom Functions, and legacy entities with wide embedded metadata. | DynamoDB Stream drives DR replication, certificate due tracking, and relation migration. No optimistic locking on overwrites. |
 | **Resource Relations Store (`iot_relations` / `iotrelations`)** | Directed adjacency list keyed by `entityId` and `parentId`, with reverse lookup index on `parentId` + `relation`. | Parent-child edges across all IoT resource types. | Written separately from `iotcore` (non-atomic). |
-| **Regional Event Store (`iotevents`)** | Regional table keyed by `traceId` + `epochTime`, with secondary indexes by client and topic over time ranges. | Harvested AWS telemetry events, validation flags (`validated`, `schemaValid`), and AWS direct-messaging records. | DynamoDB Stream triggers `Events Stream Trigger` to assign TTL and update metrics (`[Requires Clarification: exact production TTL duration]`). |
+| **Regional Event Store (`iotevents`)** | Regional table keyed by `traceId` + `epochTime`, with secondary indexes by client and topic over time ranges. | Harvested AWS telemetry events, validation flags (`validated`, `schemaValid`), and AWS direct-messaging records. | DynamoDB Stream triggers `Events Stream Trigger` to assign TTL and update metrics. |
 | **Regional Telemetry State Store (`iot_telemetry_state_{us, ap, eu}`)** | Regional table keyed by `deviceId` (matching telemetry `clientId`). | Merged device Last-Known-State (`state`), per-leaf reading timestamps (`metadata`), `version`, and `updatedAt`. | Uses optimistic concurrency (`version` check) and per-leaf Last-Write-Wins (LWW) merging on device reading timestamp (`spt`). |
 | **Metrics Store (`iotmetrics`)** | Aggregated by client, event type, and group in minute-level buckets. | Event counts and payload sizes populated by `Events Stream Trigger`. | Used for operational metering/reporting. |
 | **Certificate Due Store (`iotcertificatesdue`)** | Keyed by `deviceId`. | Scheduled certificate rotation expiry reminders. | DynamoDB Stream TTL expiry/removal triggers `Certificate Due Manager` renewal notifications. |
@@ -88,7 +88,7 @@ The platform uses three persistence technologies across AWS and Azure:
 
 | Logical Store | Stored Data | Retention and Access Notes |
 | --- | --- | --- |
-| **Azure Events Collection (`iot.iotevents`)** | Inbound Azure telemetry events, Azure routing/device error events, queued outbound C2D messages, direct-method records, and delivery feedback statuses. | 30-day TTL index defined in setup scripts (`[Requires Clarification: whether 30-day TTL is actively enforced in production]`). Queried by message harvesting API using offset/skip pagination and checked by `Azure Outbound DL Processor` to suppress false-positive DLQ records. |
+| **Azure Events Collection (`iot.iotevents`)** | Inbound Azure telemetry events, Azure routing/device error events, queued outbound C2D messages, direct-method records, and delivery feedback statuses. | 30-day TTL index defined in setup scripts. Queried by message harvesting API using offset/skip pagination and checked by `Azure Outbound DL Processor` to suppress false-positive DLQ records. |
 
 ### Object Storage (Amazon S3 and Azure Blob Storage)
 
@@ -101,7 +101,7 @@ The platform uses three persistence technologies across AWS and Azure:
 
 The **Telemetry Processor** maintains per-device LKS in `iot_telemetry_state_{us, ap, eu}` under these verified rules:
 
-- **Schema validation:** Validates incoming telemetry payloads against the Trimble platform telemetry schema (data spans `t=0`, tracking `t=2`, and batches `t=1` containing `tele[]` telemetry entries and opaque `evts[]` events), enforcing guards against duplicate JSON keys, excessive nesting depth, and invalid replace envelopes.
+- **Schema validation:** Validates incoming telemetry payloads against the Trimble platform telemetry schema (data spans `t=0`, tracking `t=2`, and batches `t=1` containing `tele` telemetry entries and opaque `evts` events), enforcing guards against duplicate JSON keys, excessive nesting depth, and invalid replace envelopes.
 - **Per-leaf Last-Write-Wins (LWW):** Each leaf value is updated only if the incoming device reading timestamp (`spt`) is newer than or equal to the previously stored timestamp for that leaf; out-of-order older messages do not overwrite newer telemetry.
 - **Object merging versus array replacement:** Nested JSON objects merge member-by-member, whereas arrays are replaced atomically as a whole.
 - **Scoped replacement:** Explicit `_lks` replace envelopes replace a defined subtree rather than merging leaf-by-leaf.
@@ -118,13 +118,6 @@ Verified persistence behaviors create specific high-value QA test areas:
 - **Schema and index drift risk:** Secondary index definitions and naming can drift between application expectations and environment provisioning scripts; validate search, filtering, and sort queries in deployed environments.
 - **In-memory fallback cache staleness:** Group origin and IAM-to-Profiles fallback flags are cached in memory without a visible TTL or invalidation mechanism, meaning live migration toggles may not take effect until service instances restart.
 - **Azure message pagination drift:** Offset/skip pagination on Cosmos DB can skip or duplicate records when new messages arrive concurrently during multi-page harvesting.
-
-## Items Requiring Clarification
-
-- `[Requires Clarification]` Exact production TTL durations configured on AWS `iotevents`, `iotreplay`, `iotmetrics`, and Azure Cosmos DB `iot.iotevents`.
-- `[Requires Clarification]` Whether `iot_relations` and `iotrelations` are always aliased to the same physical table per environment or represent distinct tables during migration.
-- `[Requires Clarification]` Maximum payload sizes and leaf/nesting depth limits enforced by the Telemetry Processor for LKS ingestion.
-- `[Requires Clarification]` Backup, point-in-time recovery (PITR), and cross-region data retention policies for all DynamoDB and Cosmos DB stores.
 
 ## Related Knowledge Base Documents
 

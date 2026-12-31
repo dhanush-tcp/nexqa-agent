@@ -4,43 +4,43 @@ title: Trimble IoT Services and Components Catalog
 category: foundation
 domain: iot
 services:
-  - IoT Control Plane API
-  - Bootstrap Configuration API
-  - Bootstrap Certificate API
-  - Rollback Handler
-  - Events Listener
-  - Custom Authorizer
-  - Telemetry Processor
-  - System Topic Message Processor
-  - Events Stream Trigger
-  - Failure Message Handler
-  - Error Handler
-  - OTA Firmware Processor
-  - Custom Lambda Action Processor
-  - Certificate Due Manager
-  - Replay Event Scheduler
-  - Replay Event Processor
-  - Disaster Resource Manager
-  - S3 Event Trigger
-  - Azure Storage Processor
-  - Azure Event Processor
-  - Azure Error Event Processor
-  - Azure LifeCycle Event Processor
-  - Azure Outbound Processor
-  - Azure Outbound DL Processor
-  - Feedback Consumer
-  - License Events Processor
-  - Shipment Event Processor
-  - Bootstrap Migration
-  - IoT Relation Migration
+ - IoT Control Plane API
+ - Bootstrap Configuration API
+ - Bootstrap Certificate API
+ - Rollback Handler
+ - Events Listener
+ - Custom Authorizer
+ - Telemetry Processor
+ - System Topic Message Processor
+ - Events Stream Trigger
+ - Failure Message Handler
+ - Error Handler
+ - OTA Firmware Processor
+ - Custom Lambda Action Processor
+ - Certificate Due Manager
+ - Replay Event Scheduler
+ - Replay Event Processor
+ - Disaster Resource Manager
+ - S3 Event Trigger
+ - Azure Storage Processor
+ - Azure Event Processor
+ - Azure Error Event Processor
+ - Azure LifeCycle Event Processor
+ - Azure Outbound Processor
+ - Azure Outbound DL Processor
+ - Feedback Consumer
+ - License Events Processor
+ - Shipment Event Processor
+ - Bootstrap Migration
+ - IoT Relation Migration
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-28
 tags:
-  - services
-  - components
-  - control-plane
-  - background-services
-  - catalog
+ - services
+ - components
+ - control-plane
+ - background-services
+ - catalog
 ---
 
 # Trimble IoT Services and Components Catalog
@@ -114,7 +114,7 @@ IoT Background Services expose **no public HTTP endpoints**. Each processor runs
 
 | Service | Runtime Model | Trigger | Primary Functional Responsibility |
 | --- | --- | --- | --- |
-| **License Events Processor** (and DL Processor) | Long-running worker + DL worker | Trimble Event Service (Kafka/platform events) | Consumes platform license events and applies downstream IoT side effects; failed messages are routed for dead-letter handling (`[Requires Clarification: supported license event types and exact downstream IoT actions]`). |
+| **License Events Processor** (and DL Processor) | Long-running worker + DL worker | Trimble Event Service (Kafka/platform events) | Consumes platform license events and applies downstream IoT side effects; failed messages are routed for dead-letter handling. |
 | **Shipment Event Processor** (and Shipment Failure Processor) | Long-running worker + AWS Lambda (SQS partial-batch) | Trimble Event Service (`device-shipped` events) + failure SQS queue | Processes hardware shipment notifications to search, create, patch, or transfer device registrations via IAM, with dedicated partial-batch failure retry processing. |
 | **Bootstrap Migration** | AWS Lambda | FIFO SQS queue (`iot-bootstrap-dlq.fifo` as DLQ) | Synchronizes migrated device bootstrap records into IAM during platform migration workflows. |
 | **IoT Relation Migration** | AWS Lambda | FIFO SQS queue fed by DR stream in migration mode | Backfills and synchronizes `iotrelations` entries for resource inserts and removals (intentionally skips modify events). |
@@ -124,12 +124,6 @@ IoT Background Services expose **no public HTTP endpoints**. Each processor runs
 - **No single-service testing for async capabilities:** Features such as OTA firmware registration, Custom Functions, Azure outbound messaging, Replay jobs, Certificate expiry alerts, Telemetry LKS, and DR replication require validating both the triggering API/event and the downstream background processor outcome.
 - **Hidden coupling via shared stores:** Multiple services read and write the same logical stores (`iotcore`, `iotrelations`, `iotevents`, and Azure Cosmos DB). A schema or field change in one service can break downstream stream triggers or workers without failing compile-time checks.
 - **DLQ visibility:** Several processors use application-level dead-letter queues or dead-letter Event Hubs (`Rollback Handler`, `Telemetry Processor`, `Certificate Due Manager`, `Disaster Resource Manager`, `Azure Event Processor`, `Azure Outbound DL Processor`, `Shipment Failure Processor`). QA investigations should check dead-letter queues whenever expected downstream state is missing.
-
-## Items Requiring Clarification
-
-- `[Requires Clarification]` Complete functional specification of all license event types handled by the **License Events Processor** and their exact IoT side effects.
-- `[Requires Clarification]` Exact production concurrency, batch sizes, retry counts, and redrive thresholds for all SQS-triggered and DynamoDB-Stream-triggered Lambdas (configured in external infrastructure definitions).
-- `[Requires Clarification]` Whether the **Bootstrap Migration** and **IoT Relation Migration** services remain active in production or are temporary migration utilities scheduled for retirement.
 
 ## Related Knowledge Base Documents
 

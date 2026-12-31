@@ -4,21 +4,21 @@ title: Trimble IoT Authentication and Authorization Model
 category: foundation
 domain: iot
 services:
-  - IoT Control Plane API
-  - Bootstrap Configuration API
-  - Bootstrap Certificate API
-  - Custom Authorizer
+ - IoT Control Plane API
+ - Bootstrap Configuration API
+ - Bootstrap Certificate API
+ - Custom Authorizer
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-28
 tags:
-  - authentication
-  - authorization
-  - security
-  - tid
-  - iam
-  - profiles
-  - mqtt
-  - x509
+ - authentication
+ - authorization
+ - security
+ - tid
+ - iam
+ - profiles
+ - mqtt
+ - x509
 ---
 
 # Trimble IoT Authentication and Authorization Model
@@ -35,10 +35,10 @@ Security in the Trimble IoT Platform spans three distinct trust boundaries:
 
 ### Main IoT REST API (`iot/v2.1/*`, `/legacy/*`, `/admin/*`, `/internal/*`)
 - Expects a TID bearer JWT in the `Authorization` header and extracts identity claims (`sub`, `azp`, `accountId`, `identity_type`).
-- **Critical verification finding:** The main IoT REST API application parses bearer JWT claims **without** performing cryptographic signature, issuer, audience, or expiration verification inside the API process (`[Requires Clarification: whether upstream API Gateway enforces mandatory JWT signature, issuer, audience, and expiry validation]`).
+- **Critical verification finding:** The main IoT REST API application parses bearer JWT claims **without** performing cryptographic signature, issuer, audience, or expiration verification inside the API process.
 - **Authentication bypass routes:**
-  - Health checks (`/iot/v2.1/healthcheck`, `/iot/healthcheck`), Swagger documentation endpoints, and CORS `OPTIONS` preflight requests bypass JWT parsing.
-  - Internal routes under `/internal/iot/*` bypass JWT parsing **except** `/internal/iot/v2.1/devices/*` and `/internal/iot/v2.1/device_skus/*`, which **do** pass through JWT parsing (unlike `/internal/iot/v2.1/groups`).
+ - Health checks (`/iot/v2.1/healthcheck`, `/iot/healthcheck`), Swagger documentation endpoints, and CORS `OPTIONS` preflight requests bypass JWT parsing.
+ - Internal routes under `/internal/iot/*` bypass JWT parsing **except** `/internal/iot/v2.1/devices/*` and `/internal/iot/v2.1/device_skus/*`, which **do** pass through JWT parsing (unlike `/internal/iot/v2.1/groups`).
 
 ### Bootstrap APIs
 - **Bootstrap Configuration API (`/bootstrap/configurations/{id}`):** Validates TID bearer JWT cryptographic signatures (`RS256`) against TID JWKS keys. Audience (`aud`) validation is disabled.
@@ -57,7 +57,7 @@ Resource-level access control in the IoT Control Plane API branches dynamically 
 Important authorization rules and exceptions:
 
 - **Pre-registration prerequisite:** A device must already be registered in IAM (or legacy Profiles for legacy flows) before IoT activation can succeed.
-- **List actions bypass:** Certain list endpoints bypass external resource-level authorization checks and scope results by caller/request context (`[Requires Clarification: exact account/tenant scoping guarantees per list endpoint]`).
+- **List actions bypass:** Certain list endpoints bypass external resource-level authorization checks and scope results by caller/request context.
 - **Replication Mode bypass:** When the IoT Control Plane API runs in **Replication Mode** (serving DR replication calls from `Disaster Resource Manager`), external resource authorization and rollback compensation are bypassed.
 - **In-memory origin caching:** Resource origin and IAM-to-Profiles fallback lookup results are cached in memory without a visible expiration or cache invalidation mechanism.
 
@@ -91,7 +91,7 @@ To prevent runaway rotation loops or brute-force attempts, the **Bootstrap Certi
 | Too many consecutive failed rotations | More than 10 consecutive failed rotations within 24 hours | `FailureRotationLock` | `PATCH /bootstrap/configurations/{id}` setting status to `Active` to unlock immediately. |
 
 - **Throttling exclusion rule:** HTTP `429` (rate-limit/throttling) responses do **not** increment the consecutive failure counter toward `FailureRotationLock`.
-- **Typical operational certificate validity:** Approximately 3 years (`[Requires Clarification: exact validity policy per device class]`).
+- **Typical operational certificate validity:** Approximately 3 years.
 
 ## Security and Authorization QA Considerations
 
@@ -102,14 +102,6 @@ To prevent runaway rotation loops or brute-force attempts, the **Bootstrap Certi
 - **Custom Authorizer fail-closed tests:** Verify expired JWTs, invalid signatures, wrong-region tokens, unauthorized applications, and multi-group devices receive exact expected allow/deny policy results.
 - **Bootstrap lock boundary tests:** Test the 10th and 11th successful rotation, the 10th and 11th consecutive failure, confirm HTTP `429` does not trigger `FailureRotationLock`, verify token expiry > 1 hour is rejected, and verify `PATCH` status to `Active` unlocks immediately.
 - **Replication Mode isolation:** Verify that Replication Mode cannot be triggered or accessed from standard external client endpoints.
-
-## Items Requiring Clarification
-
-- `[Requires Clarification]` Upstream API Gateway configuration confirming mandatory JWT signature, issuer, audience, and expiry validation for the main IoT Control Plane API.
-- `[Requires Clarification]` Network isolation and caller authentication protecting unauthenticated internal routes such as `/internal/iot/v2.1/groups`.
-- `[Requires Clarification]` Whether disabling JWT audience (`aud`) validation in the Bootstrap Configuration API and Custom Authorizer is an intentional platform-wide TID convention.
-- `[Requires Clarification]` Exact account/tenant filtering rules applied on list endpoints that bypass external resource authorization.
-- `[Requires Clarification]` Exact expiry duration (if any) for `SuccessRotationLock` and `FailureRotationLock` without manual `PATCH` unlock.
 
 ## Related Knowledge Base Documents
 

@@ -4,7 +4,7 @@ title: Trimble IoT Knowledge Base for NexQA
 category: index
 domain: iot
 status: foundational
-last_updated: 2026-12-08
+last_updated: 2026-12-28
 tags:
   - nexqa
   - iot
@@ -20,13 +20,14 @@ This Knowledge Base provides trusted, functional, QA-oriented system knowledge f
 
 ## Knowledge Base Structure
 
-The Knowledge Base is organized into three top-level areas:
+The Knowledge Base is organized into four top-level areas:
 
 | Directory | Purpose |
 | --- | --- |
-| `standards/` | Authoring standards, document metadata conventions, and the standard Markdown template for incremental updates. |
+| `standards/` | Authoring standards, document metadata conventions, and the standard Markdown templates (feature and background service) for incremental updates. |
 | `foundation/` | Core platform-wide knowledge covering architecture, services, APIs, data, security, asynchronous events, dependencies, disaster recovery, quotas, and terminology. Companion assets (for example architecture PNG/SVG) live under `foundation/assets/`. |
-| `features/` | Feature-level functional specifications added incrementally over time, one primary feature or logical capability per document. |
+| `features/` | Feature-level functional specifications added incrementally over time, one primary feature or logical capability per document. Tells the end-to-end business story. |
+| `services/` | Deep-dive, integration-contract-level documents for individual background processors (trigger, retry, dead-letter, idempotency, and observable state). Tells what to trigger and check when testing a background service directly. Linked from feature documents rather than duplicating their content. |
 
 ## Standards and Authoring Guide
 
@@ -52,12 +53,17 @@ The Knowledge Base is organized into three top-level areas:
 
 - [Feature Knowledge Index](./features/README.md) — Index and incremental backlog for individual feature documents (device lifecycle, messaging, rules/routes, OTA, telemetry LKS, replay, bootstrap, and more).
 
+## Background Service Knowledge
+
+- [Background Service Knowledge Index](./services/README.md) — Index and prioritized backlog for individual background-processor deep-dive documents (trigger contracts, retry/dead-letter behavior, idempotency, and observable state for every AWS Lambda, Azure Function, and long-running worker with no public HTTP surface).
+
 ## How to Expand This Knowledge Base Incrementally
 
 When documenting a new IoT feature or requirement:
 
-1. Review the relevant foundational documents above and any existing related documents in `features/`.
+1. Review the relevant foundational documents above and any existing related documents in `features/` and `services/`.
 2. Create or update only the specific feature document under `features/` (one primary feature per document) following [Document Template and Content Standards](./standards/template-and-standards.md).
-3. Update the relevant foundational documents only when the feature changes platform-wide architecture, services, APIs, entities, events, or dependencies.
-4. Update [Feature Knowledge Index](./features/README.md) with a link to the new or updated feature document.
-5. Explicitly mark any undocumented, ambiguous, or externally configured behavior with `[Requires Clarification: <short summary of what needs clarification>]` instead of guessing.
+3. If the feature is backed by a background processor whose trigger/retry/dead-letter/idempotency behavior is non-trivial or shared by multiple features, create or update its document under `services/` following the [Standard Background Service Document Template](./standards/template-and-standards.md#standard-background-service-document-template), and link to it from the feature document instead of duplicating that detail.
+4. Update the relevant foundational documents only when the feature changes platform-wide architecture, services, APIs, entities, events, or dependencies.
+5. Update [Feature Knowledge Index](./features/README.md) and, if applicable, [Background Service Knowledge Index](./services/README.md) with links to the new or updated documents.
+6. Explicitly mark any undocumented, ambiguous, or externally configured behavior with `[Requires Clarification: <short summary of what needs clarification>]` instead of guessing.

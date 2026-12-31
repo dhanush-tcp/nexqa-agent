@@ -7,11 +7,13 @@ services:
   - Bootstrap Configuration API
   - Bootstrap Certificate API
   - IAM Bootstrap API
+  - IAM Devices API
+  - IAM Device Certificate API
   - IoT Control Plane API
   - Bootstrap Migration
   - Certificate Due Manager
 status: draft
-last_updated: 2026-12-05
+last_updated: 2026-12-30
 tags:
   - bootstrap
   - bootstrap-v1
@@ -56,7 +58,7 @@ Platform documentation directs IAM-managed devices to [Bootstrap v2 (IAM)](https
 | Cloud providers | **v1 with IoT activation:** AWS and Azure (cloud follows the target device group). **v2:** IAM-global certificate issuance; cloud applies only when the device is later activated in IoT. |
 | Identity systems | **v1:** IAM-origin or Profiles-origin (decided per bootstrap configuration). **v2:** IAM only. |
 | Regions | `[Requires Clarification: which regions host the Bootstrap APIs and whether a single regional deployment serves all IoT regions]` |
-| Exclusions | Certificate expiry reminders (Certificate Due Manager, F16, not yet documented). Application (device-mediated) certificate rotation via IAM Application PATCH is governed by the same IAM [rotation limits](https://docs.trimblecloud.com/identity-and-access-management/how-to-guides/cert_rotation_limits/) but is not detailed here. Server-side certificate association via `POST /devices/{deviceId}/certificates` is an alternative to bootstrap, not bootstrap itself. |
+| Exclusions | Certificate expiry reminders (Certificate Due Manager, F16, not yet documented). Application (device-mediated) certificate rotation via IAM Application PATCH is governed by the same IAM [rotation limits](https://docs.trimblecloud.com/identity-and-access-management/how-to-guides/cert_rotation_limits/) but is not detailed here. The Device Certificate API (`POST`/`DELETE /devices/{deviceId}/certificates`) is a server-side alternative to device self-issuance via Bootstrap; it is covered below as shared infrastructure (same quota, same blocked-device gate) because it lives in the same `devices` BLU, but its own request/response contract is not detailed here. |
 
 ## Bootstrap Provisioning Actors and Dependencies
 
@@ -153,57 +155,86 @@ Platform documentation directs IAM-managed devices to [Bootstrap v2 (IAM)](https
 
 ## IAM Bootstrap (Bootstrap v2)
 
-*The following reflects Trimble IAM platform documentation and API error catalog unless marked code-verified for the IoT repository.*
+*This section is code-verified against the IAM `bootstrap` and `devices` Business Logic Units (BLUs), cross-checked with Trimble IAM platform documentation and the published API specification. Sections outside this scope (IoT Bootstrap v1) remain documented above.*
 
-### IAM Bootstrap Functional Capabilities
+### IAM Bootstrap Impacted Components (Bootstrap and Devices BLUs)
 
-- **Configure public key on IAM device** — `POST /devices` or `PATCH /devices/{deviceId}` with `publicKey` (and serialNumber, model, manufacturer; optional `sku` on create). Application uses TID bearer token. PEM newlines as `\n` in JSON. [Configure Public Key guide](https://docs.trimblecloud.com/identity-and-access-management/how-to-guides/bootstrap/devices/configure-publickey/).
-- **Create operational certificate** — `POST /bootstrap` with JSON `{ "csr": "..." }`. **No bearer token** in Authorization per how-to; IAM validates CSR signature against stored `publicKey` (BTS_005). CSR `common_name` must equal device **serialNumber** (BTS_006 if entity not found). Returns **201** with `certificate` and `trn`. [Create operational cert](https://docs.trimblecloud.com/identity-and-access-management/how-to-guides/bootstrap/devices/create-operational-device-cert/).
-- **Renew operational certificate** — same `POST /bootstrap` when setup unchanged (~3 year validity). [Renewal guide](https://docs.trimblecloud.com/identity-and-access-management/how-to-guides/bootstrap/devices/certificate-renewal-process-device/).
-- **Read lock status** — `GET /devices/{deviceId}?include=full` exposes `certRotationLock`.
-- **Unlock rotation lock** — `PATCH /devices/{deviceId}` by a user or application with device update permission. **Device cannot unlock itself.** Alternatively, platform docs describe deleting an existing certificate via DELETE Certificate API to clear lock without waiting 24 h. [Rotation limits](https://docs.trimblecloud.com/identity-and-access-management/how-to-guides/cert_rotation_limits/).
-- **Activate in Trimble IoT (separate)** — after v2 issuance, use IoT Control Plane activation with the new certificate ([F02](./feature-device-activation-lifecycle.md)); IoT AWS/Azure bootstrap workflows that create IAM devices without `certCommonName` expect this split.
+| Component | Role |
+| --- | --- |
+| IAM **Bootstrap BLU** (`POST /bootstrap`) | Public, unauthenticated endpoint. Resolves the entity from the CSR, validates rotation-lock state, requests the operational certificate from the Device Certificate API using a privileged service-to-service TID token, and removes the prior certificate on successful rotation. |
+| IAM **Devices BLU** | Owns device creation/update (`POST`/`PATCH /devices`), public-key configuration and validation, device block/unblock lifecycle, the Device Certificate API (`POST`/`DELETE /devices/{deviceId}/certificates`), the 5-certificate quota (shared with Bootstrap), and the `unlockCertRotation` PATCH flow. |
+| Trimble Identity (TID) | Issues the privileged service token the Bootstrap BLU uses to call the Device Certificate API on the device's behalf; devices themselves use the issued operational certificate for subsequent mTLS/TID authentication. |
+| Shared `common` layer | Supplies CSR/public-key parsing and fingerprinting (`BootstrapHelper`), the `DeviceStatus`/`CertificateRotationStatus` enums, and the blocked-device check (`is_device_blocked`) used identically by both BLUs. |
 
-### IAM Bootstrap Business Rules and Limits (platform documentation)
+### IAM Bootstrap Functional Capabilities (code-verified)
+
+- **Configure public key on IAM device** — `POST /devices` or `PATCH /devices/{deviceId}` with `publicKey` (plus `serialNumber`, `model`, `manufacturer`; optional `sku` on create). The Devices BLU validates the key is PEM-parseable **RSA or EC** (`DEV_049`/`DEV_050`) and computes/stores a SHA-256 `publicKeyFingerprint` alongside it. A device updating its own record may change **only** `publicKey`; any other field in the same PATCH is rejected. Application callers use a TID bearer token; PEM newlines must be `\n`-escaped in JSON. [Configure Public Key guide](https://docs.trimblecloud.com/identity-and-access-management/how-to-guides/bootstrap/devices/configure-publickey/).
+- **Create or renew operational certificate** — `POST /bootstrap` with JSON `{ "csr": "..." }`. **No bearer token** is required or accepted (code-verified: the Bootstrap BLU reads only the CSR from the body) — the CSR's signature against the previously stored `publicKey` fingerprint **is** the authentication mechanism, confirmed by platform documentation (*"No bearer token is needed in the authorization header"*). Returns **201** with `certificate` and `trn`. Renewal uses the identical call (~3-year certificate validity per platform docs). [Create operational cert](https://docs.trimblecloud.com/identity-and-access-management/how-to-guides/bootstrap/devices/create-operational-device-cert/).
+- **Read lock status** — `GET /devices/{deviceId}?include=full` exposes `certRotationLock: true|false`.
+- **Unlock rotation lock** — `PATCH /devices/{deviceId}?unlockCertRotation=true` by a caller with device update permission (the device's own self-update path explicitly rejects `unlockCertRotation` — **a device cannot unlock itself**, code-verified). `unlockCertRotation` must be the literal string `"true"`; any other non-empty value is rejected (`DEV_048`), and it cannot be combined with `status`/`statusMetaData` in the same PATCH (`DEV_123`: *"No other fields are allowed when status is provided"* — status and unlock are mutually exclusive update paths). Unlocking requires the device to already have a `publicKey` configured (`DEV_062` otherwise) and fails with a conflict (`DEV_061`) if the device is already `ACTIVE` (not locked).
+- **Block / unblock a device** — `PATCH /devices/{deviceId}` with `status` (`ACTIVE`/`BLOCKED` only — scoped by design to block/active and never overloaded with rotation or transfer state) and mandatory `statusMetaData.comment` (≤250 chars, `DEV_122`); `statusMetaData.reason` is additionally required/non-empty when blocking (`DEV_120`) and must be **absent** when setting `ACTIVE` (`DEV_125`). `status`/`statusMetaData` must be the only fields in the PATCH request (`DEV_123`). A blocked device is rejected from **every** bootstrap and device-certificate operation (`DEV_117` on the Devices BLU; `BTS_009` on Bootstrap).
+- **Device Certificate API (alternative/complementary to Bootstrap)** — `POST /devices/{deviceId}/certificates` lets an authorized application associate a certificate (CSR, `certCommonName`, or bring-your-own certificate) server-side instead of the device self-issuing one via `POST /bootstrap`; `DELETE /devices/{deviceId}/certificates/{certificateId}` removes one. Both share the **same 5-certificate quota** as Bootstrap-issued certificates and the same blocked-device check.
+- **Activate in Trimble IoT (separate)** — after a v2 certificate is issued (via either Bootstrap or the Device Certificate API), IoT activation is a distinct call outside these two BLUs ([F02 Device Activation](./feature-device-activation-lifecycle.md)).
+
+### IAM Bootstrap Business Rules, Limits, and Validations (code-verified)
 
 | Rule | Detail |
 | --- | --- |
-| Success rotation lock | Max **10 successful** certificate requests per identity in **24 hours** → SuccessRotationLock; further requests 400 with next allowed time (BTS_007). |
-| Failure rotation lock | **10 consecutive failed** requests in 24 hours → FailureRotationLock (BTS_008). |
-| Typical usage | ~1 request at provisioning and ~1 every ~3 years at expiry. |
-| Certificate quota | Max **5** active certificates per device (Bootstrap API + Device Certificate API). At limit: 400 `Device already has 5 certificates mapped`. |
-| Blocked device | Bootstrap not allowed when IAM device `status` is BLOCKED (BTS_009). |
-| HTTP 429 | IAM/platform rotation docs focus on validation errors for failure lock; `[Requires Clarification: whether 429 counts toward IAM FailureRotationLock, parity with IoT bootstrap code vs IoT docs]` |
-| DPoP | IAM bootstrap error catalog includes DPoP proof validation failures (BTS_250, BTS_251). `[Requires Clarification: when DPoP is required on POST /bootstrap vs CSR-only auth]` |
+| CSR validation order | PEM-parse the CSR → verify CSR self-signature → extract public key and SHA-256 fingerprint from the CSR → look up the device by `(publicKeyFingerprint, serialNumber==common_name)` → check device `status` is not `BLOCKED`. Any failure before the device lookup is **not** counted toward the failure-rotation lock (JWT/CSR-format errors are rejected before an entity is identified); only issuance-stage failures increment the failure counter. |
+| Success rotation lock | Max **10 successful** certificate requests per device identity in a **24-hour rotation window** → `SUCCESS_ROTATION_LOCK`; the 11th request is rejected (400, BTS_007) with the next-allowed time. |
+| Failure rotation lock | **10 consecutive failed** certificate-issuance requests in the window → `FAILURE_ROTATION_LOCK` (400, BTS_008). A success resets the failure counter to 0. |
+| Rotation window | 24 hours from the first request after device creation, after an unlock, or after the previous window expired; a request arriving after window expiry auto-resets counters and re-opens a fresh 24-hour window (code-verified in `bootstrap_service.py`). |
+| Certificate quota | Max **5** active certificates per device, shared identically across the Bootstrap API and the Device Certificate API (`DEV_033`/`BTS_300`: *"Device already has 5 certificates mapped"*). A per-model exemption list (`iam/devices_config/cert_limit_exempt_models`) can skip this check for specific device models. |
+| Blocked device | Any bootstrap or certificate-management call is rejected while device `status == BLOCKED` (`BTS_009` on Bootstrap; `DEV_117` on Devices BLU endpoints). |
+| Old-certificate cleanup | On a successful rotation, the previously associated certificate is deleted via the Device Certificate API; a 404 (already deleted) is treated as success, but any other failure here does **not** fail the rotation response — the new certificate is still returned, so the old certificate may remain mapped (counts toward the 5-cert quota). |
+| Manual unlock preconditions | `unlockCertRotation=true` requires an existing `publicKey` on the device (`DEV_062`) and a non-`ACTIVE` rotation status (`DEV_061` if already active); it is mutually exclusive with any other field in the same PATCH request. |
+| HTTP 429 | `[Requires Clarification: whether 429/throttling responses count toward the IAM failure-rotation lock — not resolved by the devices/bootstrap BLU code, which has no explicit 429 handling path distinct from other failures]` |
+| DPoP | IAM's published error catalog includes DPoP proof validation failures (BTS_250, BTS_251). `[Requires Clarification: when DPoP is required on POST /bootstrap vs CSR-only auth — not present in the inspected bootstrap/devices BLU code]` |
 
-### IAM Bootstrap Certificate Request Validation (BTS error catalog)
+### IAM Bootstrap and Devices Certificate Request Validation (error catalog, code-verified)
 
 | Code | HTTP | Meaning |
 | --- | --- | --- |
 | BTS_001–BTS_002 | 400 | Missing/empty `csr` |
-| BTS_003–BTS_005 | 400 | Invalid CSR PEM / key extract / signature validation failed |
-| BTS_006 | 404 | No entity for CSR `common_name` (serial number) |
-| BTS_007–BTS_008 | 400 | Success or failure rotation lock |
-| BTS_009 | 400 | Blocked device |
-| BTS_250–BTS_251 | 400/401 | DPoP validation/binding failures |
+| BTS_003 | 400 | Invalid CSR PEM |
+| BTS_004 | 400 | Public key extraction from CSR failed |
+| BTS_005 | 400 | CSR signature validation failed |
+| BTS_006 | 404 | No device found for the CSR's `common_name` + public-key fingerprint |
+| BTS_007 | 400 | Success rotation lock — next allowed time returned |
+| BTS_008 | 400 | Failure rotation lock — next allowed time returned |
+| BTS_009 | 400 | Operation not allowed — device is `BLOCKED` |
+| BTS_300 | 400/404 | Device Certificate API call failed during issuance (passthrough from Devices BLU) |
+| BTS_500 | 500 | Internal error during rotation bookkeeping |
+| DEV_033 | 400 | Device already has 5 certificates mapped |
+| DEV_048 | 400 | `unlockCertRotation` must be `"true"` |
+| DEV_049 / DEV_050 | 400 | `publicKey` is not a parseable RSA/EC PEM key |
+| DEV_061 | 409 | Device already `ACTIVE` — nothing to unlock |
+| DEV_062 | 400 | `publicKey` not configured — cannot unlock/rotate |
 
-### IAM Bootstrap End-to-End Workflow
+### IAM Bootstrap End-to-End Workflow (code-verified)
 
-1. Create IAM device (optionally with `groupId` query param) and associate to group; set `publicKey` on create or patch.
-2. Device generates CSR (CN = serial number) and calls `POST /bootstrap`.
-3. IAM issues operational certificate; device uses cert for TID mTLS device authentication.
-4. If the product uses Trimble IoT: application or workflow activates device in target group with the issued certificate (not automatic in v2).
-5. Renewal: repeat step 2 when certificate nears expiry.
+1. An authorized application creates the IAM device (`POST /devices`, optionally with a `groupId`) and sets `publicKey` on create or via a subsequent `PATCH /devices/{deviceId}`; the Devices BLU validates key format and stores the computed fingerprint.
+2. The device generates a key pair and CSR locally, with CSR `common_name` set to its own `serialNumber`.
+3. The device calls `POST {IAM base URL}/bootstrap` with `{ "csr": "..." }` — no bearer token.
+4. The Bootstrap BLU validates the CSR, resolves the device by fingerprint + serial number, confirms the device is not `BLOCKED`, checks the rotation-lock window/counters, and requests the certificate from the Device Certificate API using a privileged TID service token.
+5. On success, the Bootstrap BLU deletes the device's prior certificate (if any), updates rotation metadata (resets failure count, increments success count, may set `SUCCESS_ROTATION_LOCK` at 10), and returns `201` with `certificate` and `trn`.
+6. On failure after the certificate was already issued, rotation metadata is updated to increment the failure counter (may set `FAILURE_ROTATION_LOCK` at 10) before the error is re-raised.
+7. If the product also uses Trimble IoT, a separate call activates the device in IoT with the newly issued certificate ([F02](./feature-device-activation-lifecycle.md)) — not part of these two BLUs.
+8. Renewal repeats steps 2–6 when the certificate nears its ~3-year expiry, or immediately if unlocked early via `PATCH /devices/{deviceId}?unlockCertRotation=true`.
 
-### IAM Bootstrap Failure Handling
+### IAM Bootstrap Failure Handling (code-verified)
 
 | Failure | HTTP | Notes |
 | --- | --- | --- |
-| Invalid CSR / signature | 400 (BTS_*) | Contributes to failure lock per platform |
-| Device not found for CN | 404 (BTS_006) | |
-| Rotation locked | 400 (BTS_007/008) | Unlock via PATCH or wait 24 h; or delete cert per docs |
-| 5 certificates | 400 | Quota exhausted |
-| Blocked device | 400 (BTS_009) | Unblock device status first |
+| Missing/empty/invalid CSR, bad signature | 400 (BTS_001–BTS_005) | Rejected before device lookup; not counted toward failure-rotation lock |
+| Device not found for fingerprint + CN | 404 (BTS_006) | |
+| Device blocked | 400 (BTS_009 on Bootstrap; `DEV_117` on Devices BLU endpoints) | Unblock via `PATCH /devices/{deviceId}` with `status=ACTIVE` first |
+| Success/failure rotation locked | 400 (BTS_007/BTS_008) | Unlock via `PATCH ...?unlockCertRotation=true` by a non-device caller, or wait for the 24 h window to expire |
+| 5-certificate quota reached | 400 (DEV_033/BTS_300) | Exempt only for configured device models |
+| Certificate-issuance call fails (Device Certificate API) | 4xx/5xx (BTS_300) passthrough, or 500 (BTS_500) | Failure counted toward `FAILURE_ROTATION_LOCK` |
+| Old-certificate deletion fails post-rotation | 201 (rotation still succeeds) | Old certificate may remain mapped, consuming quota — logged, not surfaced to caller |
+| Unlock attempted without `publicKey` | 400 (DEV_062) | |
+| Unlock attempted while already `ACTIVE` | 409 (DEV_061) | |
 
 ## Bootstrap v1 versus v2 — QA Matrix
 
@@ -214,9 +245,11 @@ Platform documentation directs IAM-managed devices to [Bootstrap v2 (IAM)](https
 | Device auth for cert | JWT (RS256/ES256) | CSR + stored public key (`POST /bootstrap`) |
 | CSR required | Optional | **Required** |
 | IoT activate in same call | Optional (default on) | **No** — separate IoT API |
-| Unlock rotation lock | PATCH bootstrap config → Active | PATCH IAM device (not self); or DELETE certificate per IAM docs |
-| 429 vs failure lock | Code counts 429; IoT docs say no | `[Requires Clarification]` |
+| Unlock rotation lock | PATCH bootstrap config → Active | `PATCH /devices/{deviceId}?unlockCertRotation=true` (device cannot unlock itself; requires `publicKey` configured; rejected if already `ACTIVE`) |
+| 429 vs failure lock | Code counts 429; IoT docs say no | `[Requires Clarification]` — no explicit 429 path found in Bootstrap/Devices BLU code |
 | Probe endpoint | `/v1/certificates/probe` | Not applicable |
+| Certificate quota | Not applicable (separate IoT device cert model) | 5 certs/device, shared with Device Certificate API; per-model exemption config |
+| Block/unblock device | Not applicable | `PATCH /devices/{deviceId}` with `status` + `statusMetaData` (mutually exclusive with all other update fields) |
 
 ### IoT Bootstrap (v1) QA Considerations
 
@@ -232,13 +265,15 @@ Platform documentation directs IAM-managed devices to [Bootstrap v2 (IAM)](https
 
 ### IAM Bootstrap (v2) QA Considerations
 
-**Positive:** POST/PATCH public key; `POST /bootstrap` returns 201 cert + TRN; CSR CN = serial; renewal same as create; mTLS to TID after issuance; IoT activation after v2 cert.
+**Positive:** `POST`/`PATCH /devices` with valid RSA/EC public key; `POST /bootstrap` (no bearer token) returns 201 with `certificate` + `trn`; CSR `common_name` = device serial number; renewal via the identical call; old certificate removed on successful rotation; manual unlock via `PATCH ...?unlockCertRotation=true`; model-exempt devices bypass the 5-cert quota; IoT activation performed as a separate step after a v2 cert.
 
-**Negative:** Missing public key; wrong CN → 404; blocked device BTS_009; 5-cert limit message; locked device until PATCH unlock.
+**Negative:** `publicKey` not configured when attempting unlock (`DEV_062`); malformed/non-RSA-EC `publicKey` (`DEV_049`/`DEV_050`); missing/empty/invalid CSR or bad signature (`BTS_001`–`BTS_005`, rejected before entity lookup); CSR `common_name` not matching any device (`BTS_006`); blocked device on bootstrap or Device Certificate API calls (`BTS_009`/`DEV_117`); device attempting to unlock itself or to set `unlockCertRotation` alongside its own `publicKey` update; 5-certificate quota exhausted (`DEV_033`); status/statusMetaData validation (missing `reason`/`comment`, `reason` present while activating, non-exclusive fields in the same PATCH).
 
-**Boundary:** 10 successes/failures in 24 h; `certRotationLock` via `include=full`; device cannot self-unlock.
+**Boundary:** 10th success vs. 10th failure in the 24-hour rotation window; rotation window auto-reset after expiry; `comment` at the 250-character limit; `DEV_061` conflict when unlocking an already-`ACTIVE` device; 5 vs. 6 certificates with and without the model-exemption config.
 
-**Integration:** IoT activate device with v2-issued cert and MQTT connect ([F04](./feature-device-connectivity-mqtt-access.md)); Bootstrap Migration copying v1 config public key should align with IAM record for migrated models.
+**Integration:** Old-certificate deletion failure during rotation (rotation still returns 201, stale cert may still count toward quota); Device Certificate API and Bootstrap API sharing the same quota and blocked-device gate; IoT activation of a device using a v2-issued certificate and subsequent MQTT connect ([F04](./feature-device-connectivity-mqtt-access.md)); Bootstrap Migration copying v1 config public keys into IAM device records should align with these validations for migrated models.
+
+**Regression hotspots:** failures prior to device resolution (CSR format/signature) intentionally not counted toward the failure lock — a regression here would silently tighten/loosen the lock threshold; best-effort old-certificate cleanup masking a stale certificate still occupying quota; status/statusMetaData field-exclusivity rules (easy to accidentally allow a status change bundled with other device fields).
 
 ## Bootstrap Provisioning Items Requiring Clarification
 
@@ -258,13 +293,17 @@ Platform documentation directs IAM-managed devices to [Bootstrap v2 (IAM)](https
 
 **IAM Bootstrap (v2)**
 
-- `[Requires Clarification: transport auth for POST /bootstrap beyond CSR vs publicKey — DPoP requirements]`
-- `[Requires Clarification: exact PATCH fields to clear SuccessRotationLock / FailureRotationLock vs DELETE certificate workaround]`
-- `[Requires Clarification: whether HTTP 429 counts toward IAM failure rotation lock]`
+- Resolved by code + platform documentation: `POST /bootstrap` requires **no bearer token**; the CSR signature against the stored `publicKey` fingerprint is the sole authentication mechanism.
+- Resolved by code: unlocking `SuccessRotationLock`/`FailureRotationLock` is exclusively `PATCH /devices/{deviceId}?unlockCertRotation=true` by a non-device caller with device update permission; no DELETE-certificate workaround exists in the Bootstrap/Devices BLU code (platform docs' DELETE-based workaround could not be confirmed against this code).
+- `[Requires Clarification: whether DPoP proof validation (BTS_250/BTS_251) applies to POST /bootstrap in practice — not present in the inspected bootstrap/devices BLU code, only in the platform error catalog]`
+- `[Requires Clarification: whether HTTP 429/throttling responses count toward the IAM FailureRotationLock]`
 - `[Requires Clarification: IAM bootstrap regions and rate limits]`
+- `[Requires Clarification: full list and governance process for the per-model certificate-limit exemption config (`iam/devices_config/cert_limit_exempt_models`)]`
 
 ## Related Knowledge Base Documents
 
+- [F23 IAM Device Lifecycle Management (CRUD, Block/Unblock, Search, DMA)](./feature-iam-device-lifecycle-management.md)
+- [F24 Device Account Transfer](./feature-device-account-transfer.md)
 - [F02 Device Activation and Lifecycle](./feature-device-activation-lifecycle.md)
 - [F03 Resource Authorization and IAM Migration](./feature-resource-authorization.md)
 - [F04 Device Connectivity and MQTT Access Control](./feature-device-connectivity-mqtt-access.md)

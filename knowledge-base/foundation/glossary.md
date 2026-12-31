@@ -4,12 +4,12 @@ title: Trimble IoT Domain Glossary
 category: foundation
 domain: iot
 status: foundational
-last_updated: 2026-11-29
+last_updated: 2026-12-28
 tags:
-  - glossary
-  - terminology
-  - definitions
-  - knowledge-base
+ - glossary
+ - terminology
+ - definitions
+ - knowledge-base
 ---
 
 # Trimble IoT Domain Glossary
@@ -57,6 +57,6 @@ This glossary establishes consistent definitions for Trimble IoT domain concepts
 
 ## Related Knowledge Base Documents
 
-- [Trimble IoT Knowledge Base Index](../README.md)
+- [Trimble IoT Knowledge Base Index](./README.md)
 - [IoT System Overview](./system-overview.md)
 - [IoT Services and Components Catalog](./services-and-components.md)
